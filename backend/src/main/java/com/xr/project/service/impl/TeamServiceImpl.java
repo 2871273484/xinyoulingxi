@@ -91,9 +91,12 @@ public class TeamServiceImpl extends ServiceImpl<TeamMapper, Team>
                 throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码设置不正确");
             }
         }
-        // 6. 超时时间 > 当前时间
+        // 6. 超时时间 > 当前时间（未传过期时间则默认 30 天后）
         Date expireTime = team.getExpireTime();
-        if (new Date().after(expireTime)) {
+        if (expireTime == null) {
+            expireTime = new Date(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000);
+            team.setExpireTime(expireTime);
+        } else if (new Date().after(expireTime)) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "超时时间 > 当前时间");
         }
         // 7. 校验用户最多创建 5 个队伍

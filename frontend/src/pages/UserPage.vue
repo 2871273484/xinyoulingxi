@@ -1,5 +1,8 @@
 <template>
-  <div v-if="user" class="user-page">
+  <van-loading v-if="loading" style="display:flex;justify-content:center;padding:48px 0" vertical>
+    加载中
+  </van-loading>
+  <div v-else-if="user" class="user-page">
     <van-cell-group inset>
       <van-cell title="昵称" :value="user.username || '未设置'" />
       <van-cell title="账号" :value="user.userAccount" />
@@ -34,6 +37,7 @@ import {getCurrentUser, userLogout} from "../services/user";
 
 const router = useRouter();
 const user = ref<any>();
+const loading = ref(true);
 const logoutLoading = ref(false);
 
 const genderText = computed(() => {
@@ -43,7 +47,12 @@ const genderText = computed(() => {
 });
 
 onMounted(async () => {
-  user.value = await getCurrentUser();
+  loading.value = true;
+  try {
+    user.value = await getCurrentUser();
+  } finally {
+    loading.value = false;
+  }
 });
 
 const onLogout = async () => {

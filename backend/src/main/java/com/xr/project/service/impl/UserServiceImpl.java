@@ -263,14 +263,26 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     @Override
     public List<User> matchUsers(long num, User loginUser) {
+        // 以数据库最新标签为准（避免 session 中用户信息过期）
+        User dbLoginUser = this.getById(loginUser.getId());
+        if (dbLoginUser == null) {
+            throw new BusinessException(ErrorCode.NOT_LOGIN);
+        }
+        String tags = dbLoginUser.getTags();
+        if (StringUtils.isBlank(tags) || "[]".equals(tags.trim()) || "null".equalsIgnoreCase(tags.trim())) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请先完善个人标签再开启心动模式");
+        }
+        Gson gson = new Gson();
+        List<String> tagList = gson.fromJson(tags, new TypeToken<List<String>>() {
+        }.getType());
+        if (CollectionUtils.isEmpty(tagList)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请先完善个人标签再开启心动模式");
+        }
+
         QueryWrapper<User> queryWrapper = new QueryWrapper<>();
         queryWrapper.select("id", "tags");
         queryWrapper.isNotNull("tags");
         List<User> userList = this.list(queryWrapper);
-        String tags = loginUser.getTags();
-        Gson gson = new Gson();
-        List<String> tagList = gson.fromJson(tags, new TypeToken<List<String>>() {
-        }.getType());
         // 用户列表的下标 => 相似度
         List<Pair<User, Long>> list = new ArrayList<>();
         // 依次计算所有用户和当前用户的相似度
@@ -283,6 +295,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             }
             List<String> userTagList = gson.fromJson(userTags, new TypeToken<List<String>>() {
             }.getType());
+            if (CollectionUtils.isEmpty(userTagList)) {
+                continue;
+            }
             // 计算分数
             long distance = AlgorithmUtils.minDistance(tagList, userTagList);
             list.add(new Pair<>(user, distance));
@@ -294,14 +309,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 .collect(Collectors.toList());
         // 原本顺序的 userId 列表
         List<Long> userIdList = topUserPairList.stream().map(pair -> pair.getKey().getId()).collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(userIdList)) {
+            return new ArrayList<>();
+        }
         QueryWrapper<User> userQueryWrapper = new QueryWrapper<>();
         userQueryWrapper.in("id", userIdList);
-        // 1, 3, 2
-        // User1、User2、User3
-        // 1 => User1, 2 => User2, 3 => User3
         Map<Long, List<User>> userIdUserListMap = this.list(userQueryWrapper)
                 .stream()
-                .map(user -> getSafetyUser(user))
+                .map(this::getSafetyUser)
                 .collect(Collectors.groupingBy(User::getId));
         List<User> finalUserList = new ArrayList<>();
         for (Long userId : userIdList) {

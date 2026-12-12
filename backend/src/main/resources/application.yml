@@ -6,12 +6,17 @@ spring:
     active: dev
   application:
     name: backend
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    serialization:
+      write-dates-as-timestamps: false
   # DataSource Config
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/xinyoulingxi?serverTimezone=Asia/Shanghai
     username: root
-    password: 123456
+    password: 628965
   # session 失效时间（分钟）
   session:
     timeout: 86400
@@ -30,7 +35,10 @@ server:
     context-path: /api
     session:
       cookie:
-        domain: localhost
+        # 不写死 domain，避免 localhost / 127.0.0.1 会话丢失
+        path: /
+        http-only: true
+        same-site: lax
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: false

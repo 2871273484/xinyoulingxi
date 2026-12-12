@@ -1,16 +1,16 @@
 <template>
-  <div id="teamAddPage">
+  <div id="teamUpdatePage">
     <van-form @submit="onSubmit">
       <van-cell-group inset>
-      <van-field
-            v-model="addTeamData.name"
+        <van-field
+            v-model="form.name"
             name="name"
             label="队伍名"
             placeholder="请输入队伍名"
             :rules="[{ required: true, message: '请输入队伍名' }]"
         />
         <van-field
-            v-model="addTeamData.description"
+            v-model="form.description"
             rows="4"
             autosize
             label="队伍描述"
@@ -22,30 +22,31 @@
             readonly
             name="datetimePicker"
             label="过期时间"
-            :placeholder="addTeamData.expireTime ?? '点击选择过期时间'"
+            :placeholder="expireTimeText"
             @click="showPicker = true"
         />
         <van-popup v-model:show="showPicker" position="bottom">
           <van-datetime-picker
-              v-model="addTeamData.expireTime"
-              @confirm="showPicker = false"
+              v-model="pickerDate"
               type="datetime"
               title="请选择过期时间"
               :min-date="minDate"
+              @confirm="onConfirmExpire"
+              @cancel="showPicker = false"
           />
         </van-popup>
         <van-field name="radio" label="队伍状态">
           <template #input>
-            <van-radio-group v-model="addTeamData.status" direction="horizontal">
-              <van-radio name="0">公开</van-radio>
-              <van-radio name="1">私有</van-radio>
-              <van-radio name="2">加密</van-radio>
+            <van-radio-group v-model="form.status" direction="horizontal">
+              <van-radio :name="0">公开</van-radio>
+              <van-radio :name="1">私有</van-radio>
+              <van-radio :name="2">加密</van-radio>
             </van-radio-group>
           </template>
         </van-field>
         <van-field
-            v-if="Number(addTeamData.status) === 2"
-            v-model="addTeamData.password"
+            v-if="Number(form.status) === 2"
+            v-model="form.password"
             type="password"
             name="password"
             label="密码"
@@ -54,7 +55,7 @@
         />
       </van-cell-group>
       <div style="margin: 16px;">
-        <van-button round block type="primary" native-type="submit">
+        <van-button round block type="primary" native-type="submit" :loading="loading">
           提交
         </van-button>
       </div>
@@ -63,65 +64,82 @@
 </template>
 
 <script setup lang="ts">
-
 import {useRoute, useRouter} from "vue-router";
-import {onMounted, ref} from "vue";
-import myAxios from "../plugins/myAxios";
+import {computed, onMounted, ref} from "vue";
 import {Toast} from "vant";
+import {getTeamById, updateTeam} from "../services/team";
 
 const router = useRouter();
 const route = useRoute();
-
-// 展示日期选择器
 const showPicker = ref(false);
-
+const loading = ref(false);
 const minDate = new Date();
-
+const pickerDate = ref(new Date());
 const id = route.query.id;
 
-// 需要用户填写的表单数据
-const addTeamData = ref({})
+const form = ref<any>({
+  id: undefined,
+  name: '',
+  description: '',
+  expireTime: '',
+  password: '',
+  status: 0,
+});
 
-// 获取之前的队伍信息
+const expireTimeText = computed(() => form.value.expireTime || '点击选择过期时间');
+
+const formatDate = (date: Date) => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+};
+
+const onConfirmExpire = (value: Date) => {
+  form.value.expireTime = formatDate(value);
+  showPicker.value = false;
+};
+
 onMounted(async () => {
-  if (id <= 0) {
-    Toast.fail('加载队伍失败');
+  if (!id || Number(id) <= 0) {
+    Toast.fail('队伍不存在');
     return;
   }
-  const res = await myAxios.get("/team/get", {
-    params: {
-      id,
-    }
-  });
+  const res = await getTeamById(String(id));
   if (res?.code === 0) {
-    addTeamData.value = res.data;
+    form.value = {
+      ...res.data,
+      status: Number(res.data.status ?? 0),
+      password: '',
+    };
+    if (res.data.expireTime) {
+      pickerDate.value = new Date(res.data.expireTime);
+    }
   } else {
-    Toast.fail('加载队伍失败，请刷新重试');
-  }}
-)
+    Toast.fail(res?.description || '加载队伍失败');
+  }
+});
 
-// 提交
 const onSubmit = async () => {
-  const postData = {
-    ...addTeamData.value,
-    status: Number(addTeamData.value.status)
+  loading.value = true;
+  try {
+    const postData = {
+      id: form.value.id,
+      name: form.value.name,
+      description: form.value.description,
+      expireTime: form.value.expireTime,
+      status: Number(form.value.status),
+      password: form.value.password || undefined,
+    };
+    const res = await updateTeam(postData);
+    if (res?.code === 0 && res.data) {
+      Toast.success('更新成功');
+      await router.replace('/team');
+    } else {
+      Toast.fail(res?.description || '更新失败');
+    }
+  } catch (e) {
+    Toast.fail('更新失败');
+  } finally {
+    loading.value = false;
   }
-  // todo 前端参数校验
-  const res = await myAxios.post("/team/update", postData);
-  if (res?.code === 0 && res.data){
-    Toast.success('更新成功');
-    router.push({
-      path: '/team',
-      replace: true,
-    });
-  } else {
-    Toast.success('更新失败');
-  }
-}
+};
 </script>
-
-<style scoped>
-#teamPage {
-
-}
-</style>

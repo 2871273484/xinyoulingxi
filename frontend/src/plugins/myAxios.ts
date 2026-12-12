@@ -21,10 +21,13 @@ myAxios.interceptors.request.use(function (config) {
 // Add a response interceptor
 myAxios.interceptors.response.use(function (response) {
     console.log('我收到你的响应啦', response)
-    // 未登录则跳转到登录页
+    // 未登录则跳转到登录页（排除登录/注册页自身）
     if (response?.data?.code === 40100) {
-        const redirectUrl = window.location.href;
-        window.location.href = `/user/login?redirect=${redirectUrl}`;
+        const path = window.location.pathname;
+        if (!path.startsWith('/user/login') && !path.startsWith('/user/register')) {
+            const redirectUrl = encodeURIComponent(path + window.location.search);
+            window.location.href = `/user/login?redirect=${redirectUrl}`;
+        }
     }
     // Do something with response data
     return response.data;
